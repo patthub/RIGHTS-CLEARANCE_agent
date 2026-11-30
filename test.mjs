@@ -23,3 +23,19 @@ assert.equal(s('RCAR-000107').status, 'pd');                 // Kollwitz d.1945
 // joint authorship: last survivor
 assert.equal(assess({ jurisdiction: 'PL', purpose: 'online', components: [{ label: 'x', authors: [{ name: 'a', died: 1900 }, { name: 'b', died: 1960 }] }] }, 2026).comps[0].result.pdFrom, 2031);
 console.log('engine ok');
+
+// collection sample + RCAR structure
+import { rcar } from './engine.js';
+import { COLLECTION_CSV } from './examples.js';
+const r = rcar(by('RCAR-000106'), s('RCAR-000106'));
+assert.equal(r.evidence.length, 2);
+assert.equal(r.assessment.components[0].status, 'pd');      // author d.1951 → PD since 2022
+assert.equal(r.assessment.status, 'unknown');                // illustrator unresolved
+assert.match(r.authorisation, /does not grant permission/);
+assert.equal(COLLECTION_CSV.trim().split('\n').length, 17);
+// AI training: rights reservation flips the verdict for protected works
+const ai = { jurisdiction: 'PL', purpose: 'ai', components: [{ label: 'x', authors: [{ name: 'a', died: 1980 }] }] };
+assert.equal(assess({ ...ai, tdmReservation: 'reserved' }, 2026).purpose.verdict, 'licence');
+assert.equal(assess({ ...ai, tdmReservation: 'none' }, 2026).purpose.verdict, 'allowed');
+assert.equal(assess(ai, 2026).purpose.verdict, 'conditional');
+console.log('rcar ok');

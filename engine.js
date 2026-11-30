@@ -157,6 +157,7 @@ export function assess(obj, asOf) {
     status, statement, objectPdFrom, mismatch, comps,
     gaps: comps.flatMap(c => c.result.gaps.map(g => ({ ...g, component: c.label }))),
     purpose: purposeAssessment(obj, status, comps),
+    contracts: CONTRACTS[obj.agreements] ?? CONTRACTS.unknown,
     exceptions: exceptionMap(obj.purpose, status),
     actions: nextActions(obj, status, comps, mismatch),
     residual: status === 'pd' || status === 'likely_pd' ? residualIssues(obj, comps) : [],
@@ -171,6 +172,13 @@ function statementIssue(existing, status) {
   if (existing === 'PDM' && status !== 'pd') return 'Marked public domain, but the rules do not confirm it.';
   return 'Differs from the suggested statement.';
 }
+
+// Agreements (donation, deposit, licence) are a separate dimension: they can restrict use regardless of copyright.
+export const CONTRACTS = {
+  unknown: { tone: 'neutral', label: 'Not established', text: 'Donation, deposit and licence agreements have not been checked.' },
+  none: { tone: 'ok', label: 'None known', text: 'No agreement restricts this use.' },
+  restrictive: { tone: 'bad', label: 'Restrictions apply', text: 'An agreement restricts this use regardless of copyright. Check its terms.' },
+};
 
 // ---------- purpose of use ----------
 function purposeAssessment(obj, status, comps) {
@@ -188,6 +196,9 @@ function purposeAssessment(obj, status, comps) {
     online: { verdict: 'licence', text: `No exception covers this use. Options are a licence, the out-of-commerce regime${orphanEligible ? ' or the orphan works exception' : ''}.`, basis: [['Art. 8–11 DSM Directive', EURLEX.dsm], ...(orphanEligible ? [['Directive 2012/28/EU', EURLEX.orphan]] : [])] },
     commercial: { verdict: 'licence', text: `A licence from the rightholders or ${J.cmo} is needed.`, basis: [] },
   };
+  if (p === 'ai' && obj.tdmReservation === 'reserved') map.ai = { verdict: 'licence', text: 'The rightholder has reserved text and data mining rights. A licence is needed.', basis: [['Art. 4(3) DSM Directive', EURLEX.dsm]] };
+  if (p === 'ai' && obj.tdmReservation === 'none') map.ai = { verdict: 'allowed', text: 'No rights reservation was found and access is lawful, so Art. 4 DSM permits mining. Providers of general-purpose AI models still have transparency duties.', basis: [['Art. 4 DSM Directive', EURLEX.dsm], ['Art. 53 AI Act', EURLEX.aiact]] };
+  if (p === 'ai' && !obj.tdmReservation) map.ai.text += ' No check for a rights reservation has been recorded.';
   const r = map[p];
   if (status === 'unknown') return { ...r, verdict: r.verdict === 'allowed' ? 'allowed' : 'risk', text: (r.verdict === 'allowed' ? r.text + ' This holds whatever the status turns out to be.' : 'Until the status is resolved, assume protection. ' + r.text) };
   return r;
@@ -222,6 +233,9 @@ function nextActions(obj, status, comps, mismatch) {
     const next = comps.filter(c => c.result.pdFrom).map(c => c.result.pdFrom);
     if (next.length) out.push({ pr: 'low', text: `Re-assess in ${Math.min(...next)}, when the first component becomes free.`, who: 'System', tool: null });
   }
+  if (obj.purpose === 'ai' && status !== 'pd' && !obj.tdmReservation) out.push({ pr: 'high', text: 'Check for a machine-readable TDM rights reservation (site terms, metadata, robots.txt) and record lawful access.', who: 'Data team', tool: null });
+  if (!obj.agreements && ['online', 'commercial', 'ai'].includes(obj.purpose)) out.push({ pr: 'medium', text: 'Check donation, deposit and licence agreements for this object.', who: 'Registrar', tool: null });
+  if (obj.agreements === 'restrictive') out.push({ pr: 'high', text: 'An agreement restricts use. Get the terms checked before any reuse.', who: 'Legal expert', tool: null });
   if (status === 'likely_pd') out.push({ pr: 'high', text: 'Confirm status before publication; record reviewer and date.', who: 'Rights officer', tool: null });
   if (mismatch) out.push({ pr: 'high', text: `Fix the rights statement in the collection system and Europeana (now ${obj.existingStatement}).`, who: 'Cataloguer', tool: null });
   return out;
@@ -232,6 +246,36 @@ function residualIssues(obj, comps) {
   const r = [{ title: 'Moral rights', text: J.moral }];
   if (comps.some(c => c.kind === 'photo' && !c.reproductionOfPD) || obj.type === 'photo') r.push({ title: 'People shown', text: J.image });
   if (comps.some(c => c.reproductionOfPD)) r.push({ title: 'Reproductions', text: 'Art. 14 DSM: no copyright in a faithful reproduction. Contract terms may still apply.' });
-  r.push({ title: 'Contracts', text: 'Donor or deposit agreements can restrict use regardless of copyright.' });
   return r;
+}
+
+// ---------- Rights Clearance Assessment Record (RCAR) ----------
+// Separates evidence, legal assessment and authorisation (the record never grants permission).
+export function rcar(obj, A, review = obj.review) {
+  let n = 0;
+  return {
+    rcarVersion: '0.1',
+    id: obj.id,
+    created: new Date().toISOString(),
+    object: { identifier: obj.identifier || null, title: obj.title, type: obj.type, year: obj.year || null, institution: obj.institution || null, existingStatement: obj.existingStatement || null },
+    intendedUse: { purpose: obj.purpose, jurisdiction: obj.jurisdiction, assessedAsOf: A.asOf },
+    evidence: obj.components.flatMap(c => c.authors.map(a => ({
+      id: `E-${String(++n).padStart(2, '0')}`, component: c.label,
+      fact: { author: a.anonymous ? null : a.name || null, anonymous: !!a.anonymous, born: a.born ?? null, died: a.died ?? null, published: c.published ?? null, created: c.created ?? null },
+      source: a.source || 'example record', verified: !!a.source,
+    }))),
+    rules: { version: A.rulesVersion, applied: A.comps.flatMap(c => c.result.trace.map(t => ({ component: c.label, rule: t.rule, source: t.ref }))) },
+    assessment: {
+      status: A.status,
+      components: A.comps.map(c => ({ component: c.label, status: c.result.status, publicDomainFrom: c.result.pdFrom ?? null, probability: c.result.prob ?? null, basis: c.result.basis })),
+      suggestedStatement: STATEMENTS[A.statement],
+      existingStatementIssue: A.mismatch,
+      use: { verdict: A.purpose.verdict, text: A.purpose.text, basis: A.purpose.basis.map(([label, uri]) => ({ label, uri })) },
+      agreements: A.contracts.label,
+    },
+    uncertainties: A.gaps.map(g => ({ component: g.component, kind: g.kind, text: g.text })),
+    actions: A.actions.map(a => ({ priority: a.pr, text: a.text, owner: a.who })),
+    review: review ? { status: review.decision, by: review.who, at: review.t?.toISOString?.() ?? review.t } : { status: 'awaiting review' },
+    authorisation: 'none: this record documents an assessment and does not grant permission to use the object',
+  };
 }

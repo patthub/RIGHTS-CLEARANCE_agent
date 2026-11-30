@@ -1,9 +1,11 @@
-import { assess, JURISDICTIONS, PURPOSES, STATUS, STATEMENTS, EU, ABSTAIN_THRESHOLD, RULES_VERSION } from './engine.js';
-import { EXAMPLES } from './examples.js';
+import { assess, rcar, JURISDICTIONS, PURPOSES, STATUS, STATEMENTS, EU, RULES_VERSION } from './engine.js';
+import { EXAMPLES, COLLECTION_CSV } from './examples.js';
 
 const records = structuredClone(EXAMPLES).map(r => ({ ...r, history: [{ t: new Date(), text: 'Record opened' }] }));
 const [hRec, hTab] = location.hash.slice(1).split('/');
 let cur = records.find(r => r.id === hRec) || records[0], tab = hTab || 'assessment', asOf = new Date().getFullYear(), editing = false;
+let mode = hRec === 'collection' ? 'collection' : 'record';
+const batch = { csv: COLLECTION_CSV, purpose: 'online', jurisdiction: 'PL', filter: null };
 const open = new Set(); // expanded dimensions
 const wd = {}; // Wikidata candidates per author name
 
@@ -35,7 +37,8 @@ function verdictText(A) {
     return c.result.prob != null ? `Estimated probability of public domain: ${c.result.prob.toFixed(2)}. A rights officer has to confirm before publication.` : `${c.result.basis}. A rights officer has to confirm before publication.`;
   }
   const who = A.gaps.filter(g => g.author).map(g => g.author);
-  return who.length ? `The ${who.length > 1 ? 'death dates' : 'death date'} of ${list(who)} ${who.length > 1 ? 'are' : 'is'} unknown, so the term of protection cannot be calculated. Publishing the complete object requires further review.` : 'Key facts are missing, so the term of protection cannot be calculated.';
+  const free = A.comps.filter(c => c.result.status === 'pd').map(c => c.label);
+  return (free.length ? `${list(free)} ${free.length > 1 ? 'are' : 'is'} in the public domain. ` : '') + (who.length ? `The ${who.length > 1 ? 'death dates' : 'death date'} of ${list(who)} ${who.length > 1 ? 'are' : 'is'} unknown, so the term of protection cannot be calculated. Publishing the complete object requires further review.` : 'Key facts are missing, so the term of protection cannot be calculated.');
 }
 
 function compStatus(c) {
@@ -47,6 +50,7 @@ function compStatus(c) {
 }
 
 function render() {
+  if (mode === 'collection') return renderCollection();
   if (!TABS[tab]) tab = 'assessment';
   history.replaceState(null, '', `#${cur.id}/${tab}`);
   const A = assess(cur, asOf), tone = TONE[A.status];
@@ -54,22 +58,16 @@ function render() {
   const tabs = [['assessment', 'shield-check', 'Rights assessment'], ['evidence', 'file-text', 'Evidence', nAuthors], ['actions', 'list-checks', 'Next actions', A.actions.length],
     ['map', 'map', 'EU exceptions'], ['validation', 'user-check', 'Validation'], ['history', 'history', 'History']];
   $('#main').innerHTML = `
-    <div class="breadcrumb">${ic('layers')}<span>Rights assessment</span>${ic('chevron-right')}<span>Object record</span>${ic('chevron-right')}
-      <select id="rec" aria-label="Choose record">${records.map(r => `<option value="${r.id}" ${r === cur ? 'selected' : ''}>${r.id} · ${esc(r.title.replace(/ \(.*\)$/, '').slice(0, 26))}</option>`).join('')}</select></div>
+    <div class="breadcrumb">${ic('layers')}<span>Rights assessment</span>${ic('chevron-right')}<span>Object record</span>${ic('chevron-right')}${recordPicker()}</div>
     <div class="page-heading"><div>
         <div class="eyebrow">Rights clearance · Assessment record</div>
         <h1>${esc(cur.title)}</h1>
         <p class="subtitle">${esc([cur.typeLabel, cur.year, cur.institution].filter(Boolean).join(' · '))}</p></div>
-      <div class="heading-actions"><button class="btn" id="new">${ic('plus')}New object</button><button class="btn" id="copy">${ic('copy')}Copy record</button><button class="btn primary" id="export">${ic('download')}Export JSON</button></div></div>
+      <div class="heading-actions"><button class="btn" id="new">${ic('plus')}New object</button><button class="btn" id="copy">${ic('copy')}Copy record</button><button class="btn primary" id="export">${ic('download')}Export RCAR</button></div></div>
     <div class="record-layout">
       ${objectPanel()}
       <div class="main-column">
-        <section class="context-section">
-          <div class="context-top"><h2 class="section-label">${ic('target')}Intended use</h2>
-            <span class="jurisdiction">Jurisdiction <select id="juris" class="pill">${Object.entries(JURISDICTIONS).map(([k, v]) => `<option value="${k}" ${k === cur.jurisdiction ? 'selected' : ''}>${k} · ${v.name}</option>`).join('')}</select></span></div>
-          <div class="use-options">${Object.entries(PURPOSES).map(([k, p]) => `<button class="use ${k === cur.purpose ? 'on' : ''}" data-p="${k}">${ic(p.icon)}<span>${p.label}</span>${k === cur.purpose ? ic('circle-check') : ''}</button>`).join('')}</div>
-          <div class="context-bottom">${ic('user')}Cultural heritage institution<span>·</span><span>Preliminary assessment</span><span>·</span><span>as of</span><input id="asof" class="pill" type="number" min="1900" max="2200" value="${asOf}" aria-label="Assess as of year"></div>
-        </section>
+        ${contextSection(cur)}
         <section class="assessment-banner tone-${tone}" aria-live="polite">${ic(BANNER_ICON[A.status])}<div><h2>${BANNER[A.status]}</h2><p>${esc(verdictText(A))}</p></div></section>
         <nav class="tabs" aria-label="Record sections">${tabs.map(([k, i, l, n]) => `<button class="tab ${k === tab ? 'on' : ''}" data-t="${k}">${ic(i)}${l}${n ? `<span class="tab-count">${n}</span>` : ''}</button>`).join('')}</nav>
         <section>${TABS[tab](A)}</section>
@@ -78,6 +76,18 @@ function render() {
     </div>`;
   window.lucide?.createIcons();
 }
+
+function contextSection(st) {
+  return `<section class="context-section">
+    <div class="context-top"><h2 class="section-label">${ic('target')}Intended use</h2>
+      <span class="jurisdiction">Jurisdiction <select id="juris" class="pill">${Object.entries(JURISDICTIONS).map(([k, v]) => `<option value="${k}" ${k === st.jurisdiction ? 'selected' : ''}>${k} · ${v.name}</option>`).join('')}</select></span></div>
+    <div class="use-options">${Object.entries(PURPOSES).map(([k, p]) => `<button class="use ${k === st.purpose ? 'on' : ''}" data-p="${k}">${ic(p.icon)}<span>${p.label}</span>${k === st.purpose ? ic('circle-check') : ''}</button>`).join('')}</div>
+    <div class="context-bottom">${ic('user')}Cultural heritage institution<span>·</span><span>Preliminary assessment</span><span>·</span><span>as of</span><input id="asof" class="pill" type="number" min="1900" max="2200" value="${asOf}" aria-label="Assess as of year"></div>
+  </section>`;
+}
+
+const recordPicker = () => `<select id="rec" aria-label="Choose record"><option value="collection" ${mode === 'collection' ? 'selected' : ''}>Collection · bulk assessment</option>
+  ${records.map(r => `<option value="${r.id}" ${mode === 'record' && r === cur ? 'selected' : ''}>${r.id} · ${esc(r.title.replace(/ \(.*\)$/, '').slice(0, 26))}</option>`).join('')}</select>`;
 
 function objectPanel() {
   const fictional = /\(demo\)/.test(cur.title) || cur.custom;
@@ -94,6 +104,8 @@ function objectPanel() {
           <div class="meta-item"><dt>Source institution</dt><dd><textarea data-f="institution" rows="1">${esc(cur.institution)}</textarea></dd></div>
           <div class="meta-item"><dt>Object identifier</dt><dd class="code"><input data-f="identifier" value="${esc(cur.identifier)}"></dd></div>
           <div class="meta-item"><dt>Current rights statement</dt><dd><select data-f="existingStatement"><option value="">None</option>${Object.keys(STATEMENTS).map(s => `<option ${s === cur.existingStatement ? 'selected' : ''}>${s}</option>`).join('')}</select></dd></div>
+          <div class="meta-item"><dt>Agreements</dt><dd><select data-f="agreements"><option value="">Not established</option><option value="none" ${cur.agreements === 'none' ? 'selected' : ''}>None known</option><option value="restrictive" ${cur.agreements === 'restrictive' ? 'selected' : ''}>Restrictions apply</option></select></dd></div>
+          ${cur.purpose === 'ai' ? `<div class="meta-item"><dt>TDM rights reservation</dt><dd><select data-f="tdmReservation"><option value="">Not checked</option><option value="none" ${cur.tdmReservation === 'none' ? 'selected' : ''}>None found</option><option value="reserved" ${cur.tdmReservation === 'reserved' ? 'selected' : ''}>Reserved</option></select></dd></div>` : ''}
           <div class="meta-item"><dt>Assessment scope</dt><dd>Work and digital representation</dd></div>
         </dl>
         <div class="object-footer">${ic('info')}${fictional ? 'Fictional object · illustrative data' : 'Real work · dates to verify in authority files'}</div>
@@ -114,11 +126,14 @@ const TABS = {
       </div>`).join('');
     const residual = A.residual.map(r => `<div class="dimension"><button tabindex="-1" style="cursor:default"><span class="dimension-icon">${ic('scale')}</span>
         <span class="dimension-text"><span class="dimension-name">${r.title}</span><span class="dimension-desc">${esc(r.text)}</span></span>${status('neutral', 'Check')}</button></div>`).join('');
-    const gaps = A.gaps.map(g => `<div class="gap-item"><span class="gap-dot"></span>${esc(g.author ? `Date of death: ${g.author}` : g.text)}</div>`).join('') || '<p class="small-muted" style="margin:0">No missing facts.</p>';
+    const gaps = [...A.gaps.map(g => g.author ? `Date of death: ${g.author}` : g.text), ...(cur.agreements ? [] : ['Donation, deposit and licence agreements'])].map(t => `<div class="gap-item"><span class="gap-dot"></span>${esc(t)}</div>`).join('') || '<p class="small-muted" style="margin:0">No missing facts.</p>';
     const pv = { allowed: ['ok', 'Allowed'], conditional: ['warn', 'Under conditions'], licence: ['bad', 'Licence required'], risk: ['warn', 'Risk-managed use'] }[A.purpose.verdict];
     return `
       <div class="content-heading"><h2>Rights dimensions</h2><span class="small-muted">${A.comps.length} component${A.comps.length > 1 ? 's' : ''} · ${prot ? `${prot} protected` : 'none protected'}</span></div>
-      <div class="dimension-list">${dims}${residual}</div>
+      <div class="dimension-list">${dims}
+        <div class="dimension"><button tabindex="-1" style="cursor:default"><span class="dimension-icon">${ic('file-signature')}</span>
+          <span class="dimension-text"><span class="dimension-name">Contractual restrictions</span><span class="dimension-desc">${esc(A.contracts.text)}</span></span>${status(A.contracts.tone, A.contracts.label)}</button></div>
+        ${residual}</div>
       <div class="content-heading"><h2>${PURPOSES[cur.purpose].label} in ${country()}</h2>${status(pv[0], pv[1])}</div>
       <div class="entry"><p style="margin:0">${esc(A.purpose.text)}${A.purpose.basis.length ? ' Basis: ' + A.purpose.basis.map(([l, u]) => ext(u, l)).join(', ') + '.' : ''}</p></div>
       ${A.status === 'protected' ? pathways(A) : ''}
@@ -210,11 +225,70 @@ async function wikidata(name) {
     .filter(x => x.human).slice(0, 4);
 }
 
+// ---------- collection (bulk) assessment ----------
+const QUEUE = {
+  pd: ['ok', 'Ready to publish', 'Public domain'],
+  likely_pd: ['info', 'Needs confirmation', 'Likely public domain'],
+  unknown: ['warn', 'Needs research', 'Undetermined'],
+  protected: ['bad', 'Licence or exception', 'Protected'],
+};
+
+// CSV: identifier;title;type;author;born;died;published;tdm_reservation   (author "anonymous" for anonymous works)
+// ponytail: naive split on ';' (no quoting); use a CSV parser when real catalogue exports arrive.
+function parseCsv(txt) {
+  const lines = txt.trim().split(/\r?\n/).filter(l => l.trim());
+  const head = lines.shift().split(';').map(h => h.trim().toLowerCase());
+  return lines.map((l, i) => {
+    const v = Object.fromEntries(l.split(';').map((x, k) => [head[k], x.trim()]));
+    const n = x => (x ? +x : undefined);
+    const anon = /^anonym/i.test(v.author || '');
+    return {
+      id: `ROW-${i + 1}`, identifier: v.identifier, title: v.title || 'Untitled', type: v.type || 'book', typeLabel: v.type || 'book', year: v.published, institution: '', description: '',
+      jurisdiction: batch.jurisdiction, purpose: batch.purpose, tdmReservation: v.tdm_reservation || undefined, existingStatement: null,
+      components: [{ label: 'Work', authors: [anon ? { anonymous: true } : { name: v.author || '', born: n(v.born), died: n(v.died) }], published: n(v.published) }],
+    };
+  });
+}
+const batchRows = () => parseCsv(batch.csv).map(o => ({ o, A: assess(o, asOf) }));
+
+function renderCollection() {
+  history.replaceState(null, '', '#collection');
+  const rows = batchRows(), shown = rows.map((r, i) => ({ ...r, i })).filter(r => !batch.filter || r.A.status === batch.filter);
+  $('#main').innerHTML = `
+    <div class="breadcrumb">${ic('layers')}<span>Rights assessment</span>${ic('chevron-right')}${recordPicker()}</div>
+    <div class="page-heading"><div>
+        <div class="eyebrow">Rights clearance · Collection assessment</div>
+        <h1>Collection assessment</h1>
+        <p class="subtitle">${rows.length} objects · ${PURPOSES[batch.purpose].label} · ${JURISDICTIONS[batch.jurisdiction].name}</p></div>
+      <div class="heading-actions"><label class="btn">${ic('upload')}Import CSV<input type="file" id="csvfile" accept=".csv,.txt" hidden></label><button class="btn primary" id="manifest">${ic('download')}Export rights manifest</button></div></div>
+    ${contextSection(batch)}
+    <div class="content-heading"><h2>Review queue</h2><span class="small-muted">${batch.filter ? 'Click again to show all' : 'Click a group to filter'}</span></div>
+    <div class="queue">${Object.entries(QUEUE).map(([k, [tone, label, st]]) => `<button class="queue-card ${batch.filter === k ? 'on' : ''}" data-q="${k}">
+      <span class="queue-num">${rows.filter(r => r.A.status === k).length}</span><span class="queue-label">${label}</span>${status(tone, st)}</button>`).join('')}</div>
+    <div class="content-heading"><h2>Objects</h2><span class="small-muted">${shown.length} shown</span></div>
+    <table><tr><th>Identifier</th><th>Title</th><th>Author</th><th>Status</th><th>PD&nbsp;from</th><th>Next step</th><th></th></tr>
+      ${shown.map(({ o, A, i }) => { const a = o.components[0].authors[0]; return `<tr>
+        <td class="code" style="font-size:13.5px;color:var(--primary)">${esc(o.identifier)}</td><td><b>${esc(o.title)}</b><div class="small-muted">${esc(o.type)} · ${o.year ?? ''}</div></td>
+        <td>${a.anonymous ? 'Anonymous' : `${esc(a.name)} <span class="small-muted">${a.born ?? '?'}–${a.died ?? '?'}</span>`}</td>
+        <td>${status(QUEUE[A.status][0], QUEUE[A.status][2])}</td><td class="code" style="font-size:13.5px">${A.comps[0].result.pdFrom ?? '–'}</td>
+        <td class="small-muted">${esc(A.status === 'pd' ? `Publish with ${STATEMENTS[A.statement].label}.` : (A.actions.find(x => x.who !== 'Registrar') ?? A.actions[0])?.text ?? A.purpose.text)}</td>
+        <td><button class="link" style="margin:0" data-open="${i}">Open ${ic('arrow-right')}</button></td></tr>`; }).join('')}</table>
+    <details class="entry" style="margin-top:16px"><summary style="cursor:pointer;font-weight:700">Catalogue metadata (CSV)</summary>
+      <p>Columns: identifier; title; type; author; born; died; published; tdm_reservation. Use “anonymous” as author for anonymous works.</p>
+      <textarea id="csv" spellcheck="false" style="width:100%;height:220px;font-family:var(--mono);font-size:13px;border:1px solid var(--line);border-radius:6px;padding:10px;margin-top:8px">${esc(batch.csv)}</textarea>
+      <button class="btn" id="applycsv" style="margin-top:10px">${ic('refresh-cw')}Assess again</button></details>
+    <div class="record-footer"><span class="footer-left">${ic('clock')}Assessed: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}<span>·</span>Rules ${RULES_VERSION.split(' ')[0]}</span><span class="footer-left">${ic('database')}Each row exports as an RCAR</span></div>`;
+  window.lucide?.createIcons();
+}
+
+const download = (name, data) => Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: name }).click();
+
 // ---------- events ----------
 document.addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
-  if (d.p) { cur.purpose = d.p; log(`Intended use: ${PURPOSES[d.p].label}`); }
+  if (d.p && mode === 'collection') batch.purpose = d.p;
+  else if (d.p) { cur.purpose = d.p; log(`Intended use: ${PURPOSES[d.p].label}`); }
   else if (d.t) { tab = d.t; }
   else if (d.dim) { const i = +d.dim; open.has(i) ? open.delete(i) : open.add(i); }
   else if (d.edit) { editing = d.edit === '1'; }
@@ -239,9 +313,21 @@ document.addEventListener('click', async e => {
     log(`${a.name} linked to Wikidata ${id} (${x.born ?? '?'}–${x.died ?? '?'})`);
   }
   else if (d.review) { cur.review = { decision: d.review, who: $('#reviewer').value || 'Unnamed reviewer', t: new Date() }; log(`${d.review} by ${cur.review.who}`); }
-  else if (t.id === 'export') {
-    const blob = new Blob([JSON.stringify({ record: { ...cur, image: undefined }, assessment: assess(cur, asOf) }, null, 2)], { type: 'application/json' });
-    Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${cur.id}.json` }).click(); return;
+  else if (t.id === 'export') { download(`${cur.id}.rcar.json`, rcar(cur, assess(cur, asOf))); return; }
+  else if (t.id === 'manifest') {
+    const rows = batchRows();
+    download(`dataset-rights-manifest-${batch.purpose}-${batch.jurisdiction}.json`, {
+      manifestVersion: '0.1', created: new Date().toISOString(), intendedUse: { purpose: batch.purpose, jurisdiction: batch.jurisdiction, assessedAsOf: asOf },
+      summary: Object.fromEntries(Object.keys(QUEUE).map(k => [k, rows.filter(r => r.A.status === k).length])),
+      items: rows.map(r => rcar(r.o, r.A, null)),
+    }); return;
+  }
+  else if (d.q) { batch.filter = batch.filter === d.q ? null : d.q; }
+  else if (t.id === 'applycsv') { batch.csv = $('#csv').value; batch.filter = null; }
+  else if (d.open) {
+    const r = batchRows()[+d.open], id = `RCAR-C${String(+d.open + 1).padStart(5, '0')}`;
+    cur = records.find(x => x.id === id) || (records.push({ ...structuredClone(r.o), id, history: [{ t: new Date(), text: 'Opened from collection assessment' }] }), records.at(-1));
+    mode = 'record'; tab = 'assessment'; open.clear();
   }
   else if (t.id === 'copy') {
     const A = assess(cur, asOf);
@@ -256,7 +342,9 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
   const el = e.target, d = el.dataset;
   const num = v => v === '' ? undefined : +v;
-  if (el.id === 'rec') { cur = records.find(r => r.id === el.value); open.clear(); editing = false; }
+  if (el.id === 'rec') { if (el.value === 'collection') mode = 'collection'; else { mode = 'record'; cur = records.find(r => r.id === el.value); } open.clear(); editing = false; }
+  else if (el.id === 'juris' && mode === 'collection') batch.jurisdiction = el.value;
+  else if (el.id === 'csvfile') { el.files[0]?.text().then(txt => { batch.csv = txt; batch.filter = null; render(); }); return; }
   else if (el.id === 'juris') { cur.jurisdiction = el.value; log(`Jurisdiction: ${el.value}`); }
   else if (el.id === 'asof') asOf = +el.value || new Date().getFullYear();
   else if (el.id === 'img') { const f = el.files[0]; if (f) { cur.image = URL.createObjectURL(f); log(`Image added: ${f.name}`); } }
