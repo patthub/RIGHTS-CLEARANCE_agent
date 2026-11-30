@@ -30,13 +30,12 @@ export const JURISDICTIONS = {
 };
 
 export const PURPOSES = {
-  preservation: { label: 'Preservation copy', short: 'Preservation', icon: 'archive' },
-  online: { label: 'Online publication', short: 'Online', icon: 'globe' },
-  exhibition: { label: 'Exhibition catalogue', short: 'Exhibition', icon: 'frame' },
-  education: { label: 'Digital teaching', short: 'Teaching', icon: 'graduation-cap' },
-  tdm: { label: 'Research TDM', short: 'TDM', icon: 'microscope' },
-  ai: { label: 'Commercial AI training', short: 'AI training', icon: 'cpu' },
-  commercial: { label: 'Commercial reuse', short: 'Commercial', icon: 'shopping-bag' },
+  online: { label: 'Open online publication', icon: 'library' },
+  commercial: { label: 'Commercial creative reuse', icon: 'wand-sparkles' },
+  ai: { label: 'Commercial AI training', icon: 'sparkles' },
+  preservation: { label: 'Digitisation for preservation', icon: 'archive' },
+  exhibition: { label: 'Exhibition catalogue', icon: 'frame' },
+  education: { label: 'Digital teaching', icon: 'graduation-cap' },
 };
 
 // ---------- probabilistic estimate of an unknown death year (research proposal, illustrative) ----------
@@ -127,7 +126,7 @@ export function assessComponent(c, juris, asOf) {
     return { status: 'likely_pd', pdFrom: null, prob: p, trace, gaps, basis: 'Probabilistic estimate' };
   }
   trace.push({ rule: 'ABSTAIN', text: p == null ? 'Not enough data to estimate: system abstains.' : `P(public domain) = ${p.toFixed(2)} < ${ABSTAIN_THRESHOLD}: system abstains instead of guessing.`, ref: null });
-  return { status: 'unknown', pdFrom: null, prob: p, trace, gaps, basis: 'Abstention' };
+  return { status: 'unknown', pdFrom: null, prob: p, trace, gaps, basis: 'Not enough data' };
 }
 
 // ---------- object-level aggregation ----------
@@ -177,20 +176,20 @@ function statementIssue(existing, status) {
 function purposeAssessment(obj, status, comps) {
   const J = JURISDICTIONS[obj.jurisdiction];
   const p = obj.purpose;
-  if (status === 'pd') return { verdict: 'allowed', text: 'No copyright restriction.', basis: [] };
+  if (status === 'pd') return { verdict: 'allowed', text: 'No copyright restriction applies.', basis: [] };
   if (status === 'likely_pd') return { verdict: 'risk', text: 'Confirm the status first and record who decided.', basis: [] };
   const orphanEligible = ['book', 'periodical', 'film'].includes(obj.type);
   const map = {
-    preservation: { verdict: 'allowed', text: 'Mandatory exception for works permanently in the collection.', basis: [['Art. 6 DSM Directive', EURLEX.dsm]] },
-    tdm: { verdict: 'allowed', text: 'Mandatory exception for research organisations and CHIs with lawful access.', basis: [['Art. 3 DSM Directive', EURLEX.dsm]] },
-    education: { verdict: 'conditional', text: 'Secure network, non-commercial, with attribution. Some states prefer available licences.', basis: [['Art. 5 DSM Directive', EURLEX.dsm]] },
-    exhibition: { verdict: 'conditional', text: 'Optional exception, differs by country (see EU map).', basis: [['Art. 5(3)(j) InfoSoc', EURLEX.infosoc]] },
-    ai: { verdict: 'conditional', text: 'Allowed unless the rightholder opted out. GPAI providers have transparency duties.', basis: [['Art. 4 DSM Directive', EURLEX.dsm], ['Art. 53 AI Act', EURLEX.aiact]] },
-    online: { verdict: 'licence', text: `No exception. Licence, out-of-commerce regime${orphanEligible ? ' or orphan works' : ''}.`, basis: [['Art. 8–11 DSM Directive', EURLEX.dsm], ...(orphanEligible ? [['Directive 2012/28/EU', EURLEX.orphan]] : [])] },
-    commercial: { verdict: 'licence', text: `Licence from rightholders or ${J.cmo}.`, basis: [] },
+    preservation: { verdict: 'allowed', text: 'Allowed under the mandatory preservation exception for works permanently in the collection.', basis: [['Art. 6 DSM Directive', EURLEX.dsm]] },
+    tdm: { verdict: 'allowed', text: 'Allowed for research organisations and heritage institutions with lawful access.', basis: [['Art. 3 DSM Directive', EURLEX.dsm]] },
+    education: { verdict: 'conditional', text: 'Allowed in a secure network, for non-commercial teaching, with attribution. Some countries give priority to available licences.', basis: [['Art. 5 DSM Directive', EURLEX.dsm]] },
+    exhibition: { verdict: 'conditional', text: 'The exhibition exception is optional and differs by country (see EU exceptions).', basis: [['Art. 5(3)(j) InfoSoc', EURLEX.infosoc]] },
+    ai: { verdict: 'conditional', text: 'Allowed unless the rightholder has opted out. Providers of general-purpose AI models also have transparency duties.', basis: [['Art. 4 DSM Directive', EURLEX.dsm], ['Art. 53 AI Act', EURLEX.aiact]] },
+    online: { verdict: 'licence', text: `No exception covers this use. Options are a licence, the out-of-commerce regime${orphanEligible ? ' or the orphan works exception' : ''}.`, basis: [['Art. 8–11 DSM Directive', EURLEX.dsm], ...(orphanEligible ? [['Directive 2012/28/EU', EURLEX.orphan]] : [])] },
+    commercial: { verdict: 'licence', text: `A licence from the rightholders or ${J.cmo} is needed.`, basis: [] },
   };
   const r = map[p];
-  if (status === 'unknown') return { ...r, verdict: r.verdict === 'allowed' ? 'allowed' : 'risk', text: (r.verdict === 'allowed' ? r.text + ' Works whatever the status.' : 'Status unresolved. ' + r.text) };
+  if (status === 'unknown') return { ...r, verdict: r.verdict === 'allowed' ? 'allowed' : 'risk', text: (r.verdict === 'allowed' ? r.text + ' This holds whatever the status turns out to be.' : 'Until the status is resolved, assume protection. ' + r.text) };
   return r;
 }
 
