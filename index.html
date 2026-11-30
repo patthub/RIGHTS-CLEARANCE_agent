@@ -32,8 +32,6 @@
   .brand-mark svg.lucide { width:15px; height:15px; }
   .brand-divider { width:1px; height:20px; background:var(--line); margin:0 6px; }
   .brand-caption { font-weight:500; color:var(--ink); letter-spacing:0; }
-  .topnav { display:flex; align-items:center; gap:18px; color:var(--muted); font-size:14px; }
-  .demo-dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--primary); margin-right:8px; vertical-align:2px; }
 
   /* page */
   .workspace { max-width:1200px; margin:0 auto; padding:36px 32px 24px; }
@@ -177,8 +175,6 @@
 
   .record-footer { display:flex; justify-content:space-between; gap:16px; border-top:1px solid var(--line); margin-top:28px; padding-top:14px; color:var(--muted); font-size:14px; }
   .footer-left { display:inline-flex; gap:6px; align-items:center; } .footer-left svg.lucide { width:14px; height:14px; }
-  .page-footer { max-width:1200px; margin:0 auto; padding:14px 32px 32px; display:flex; justify-content:space-between; color:var(--muted); font-size:14px; }
-  .page-footer > div { border-top:1px solid var(--line); padding-top:14px; width:100%; display:flex; justify-content:space-between; }
 
   @media (max-width:980px) { .record-layout { grid-template-columns:1fr; } .use-options { grid-template-columns:repeat(2,minmax(0,1fr)); } .bottom-grid { grid-template-columns:1fr; } .page-heading { flex-direction:column; } }
   @media (max-width:560px) { .workspace { padding:20px 16px; } .use-options { grid-template-columns:1fr; } .topbar { padding:0 16px; } .brand-caption, .brand-divider { display:none; } }
@@ -187,10 +183,8 @@
 <body>
 <header class="topbar">
   <div class="brand"><span class="brand-mark"><i data-lucide="scale"></i></span>RCAR<span class="brand-divider"></span><span class="brand-caption">Rights Clearance Assessment Record</span></div>
-  <div class="topnav"><span><span class="demo-dot"></span>Proof of concept · rules engine, no LLM</span></div>
 </header>
-<main class="workspace" id="main"></main>
-<footer class="page-footer"><div><span>RCAR · proof of concept</span><span>Not legal advice or permission.</span></div></footer>
+<main class="workspace" id="main" style="padding-bottom:48px"></main>
 <script type="module" src="app.js"></script>
 </body>
 </html>
