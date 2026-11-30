@@ -9,7 +9,7 @@ const s = (id, y = 2026) => assess(by(id), y);
 assert.equal(s('RCAR-000101').status, 'pd');                 // Schulz d.1942 → PD 2013
 assert.ok(s('RCAR-000101').mismatch);                        // marked InC
 assert.equal(s('RCAR-000102').status, 'pd');                 // Matejko + Art.14 reproduction
-assert.match(s('RCAR-000102').mismatch, /Creative Commons/);
+assert.match(s('RCAR-000102').mismatch, /CC licence/);
 const pooh = s('RCAR-000103');
 assert.equal(pooh.status, 'protected');
 assert.equal(pooh.comps[0].result.status, 'protected');      // Milne d.1956 → PD 1 Jan 2027

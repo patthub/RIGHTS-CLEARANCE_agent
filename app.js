@@ -15,153 +15,135 @@ const log = text => cur.history.unshift({ t: new Date(), text });
 const $ = s => document.querySelector(s);
 
 function renderList() {
-  $('#list').innerHTML = `<h4>Assessment records</h4>` + records.map((r, i) => {
+  $('#list').innerHTML = `<h4>Records</h4>` + records.map((r, i) => {
     const st = STATUS[assess(r, asOf).status];
-    return `<button class="rec ${r === cur ? 'on' : ''}" data-i="${i}"><b><span class="dot" style="background:${TONE_COLOR[st.tone]}"></span>${esc(r.title)}</b><small>${r.id} · ${r.jurisdiction} · ${esc(st.label.split(' —')[0])}</small></button>`;
-  }).join('') + `<div style="padding:12px 8px"><button class="btn sm" id="new">+ New object</button></div>
-  <p class="small muted" style="padding:0 10px">Examples use real works; dates are from general knowledge and must be verified in authority files. “demo” objects are fictional.</p>`;
+    return `<button class="rec ${r === cur ? 'on' : ''}" data-i="${i}"><span class="dot" style="background:${TONE_COLOR[st.tone]}"></span><span><b>${esc(r.title)}</b><small>${r.id.slice(-3)} · ${r.jurisdiction} · ${st.label}</small></span></button>`;
+  }).join('') + `<button class="btn sm" id="new" style="margin:8px 6px">${ic('plus')} New object</button>`;
 }
+
+const USE_VERDICT = { allowed: 'Allowed', conditional: 'Conditional', licence: 'Licence required', risk: 'Risk-managed only' };
 
 function render() {
   history.replaceState(null, '', `#${cur.id}/${tab}`);
   renderList();
-  const A = assess(cur, asOf), st = STATUS[A.status], J = JURISDICTIONS[cur.jurisdiction];
-  const nEvidence = A.comps.reduce((n, c) => n + (c.authors?.length || 0), 0) + A.gaps.length;
-  const tabs = [['assessment', 'Rights assessment'], ['evidence', 'Evidence', nEvidence], ['actions', 'Next actions', A.actions.length],
-    ['map', 'Exceptions map'], ['trace', 'Rule trace'], ['validation', 'Validation', A.mismatch ? '!' : ''], ['history', 'History', cur.history.length]];
+  const A = assess(cur, asOf), st = STATUS[A.status];
+  const tabs = [['assessment', 'Assessment'], ['evidence', 'Facts', A.gaps.length || ''], ['actions', 'Actions', A.actions.length],
+    ['map', 'EU map'], ['trace', 'Rule trace'], ['validation', 'Validation', A.mismatch ? '!' : ''], ['history', 'Log']];
   $('#main').innerHTML = `
-    <div class="crumbs">Rights assessment › Object record › <b>${cur.id}</b></div>
-    <div class="titlebar"><div>
-      <div class="eyebrow">Rights clearance · assessment record</div>
-      <h1>From evidence to an informed decision.</h1>
-      <p class="sub">Object rights assessment in the context of its intended use.</p></div>
-      <div class="row" style="margin-top:22px"><button class="btn" id="copy">${ic('copy')} Copy record</button><button class="btn primary" id="export">${ic('download')} Export JSON</button></div>
+    <div class="top"><div>
+        <div class="crumbs">${cur.id} · ${esc(cur.typeLabel || cur.type)}</div>
+        <h1>${esc(cur.title)}</h1></div>
+      <div class="row"><button class="btn sm" id="copy">${ic('copy')} Copy</button><button class="btn sm primary" id="export">${ic('download')} JSON</button></div></div>
+    <div class="bar card">
+      <div class="seg">${Object.entries(PURPOSES).map(([k, p]) => `<button class="${k === cur.purpose ? 'on' : ''}" data-p="${k}" title="${p.label}">${ic(p.icon)} ${p.short}</button>`).join('')}</div>
+      <label>${ic('map-pin')}<select id="juris">${Object.entries(JURISDICTIONS).map(([k, v]) => `<option value="${k}" ${k === cur.jurisdiction ? 'selected' : ''}>${k} ${v.name}</option>`).join('')}</select></label>
+      <label>${ic('calendar')}<input id="asof" type="number" min="1900" max="2200" value="${asOf}" title="Assess as of year"></label>
     </div>
-    <div class="grid">
+    <div class="verdict tone-${st.tone}">${ic({ ok: 'circle-check', info: 'info', warn: 'triangle-alert', bad: 'copyright' }[st.tone])}
+      <div><b>${st.label}:</b> ${esc(verdictText(A))}</div>
+      <dl><dt>Statement</dt><dd>${A.statement}</dd><dt>${PURPOSES[cur.purpose].short}</dt><dd>${USE_VERDICT[A.purpose.verdict]}</dd>${A.objectPdFrom ? `<dt>PD from</dt><dd>${A.objectPdFrom}</dd>` : ''}</dl></div>
+    <div class="layout">
       ${objectCard()}
       <div>
-        <div class="card panel">
-          <div class="row"><h3>${ic('target')} Intended use</h3>
-            <div class="ctl">Jurisdiction <select id="juris">${Object.entries(JURISDICTIONS).map(([k, v]) => `<option value="${k}" ${k === cur.jurisdiction ? 'selected' : ''}>${k} · ${v.name}</option>`).join('')}</select>
-              Assess as of <input id="asof" type="number" min="1900" max="2200" value="${asOf}"></div></div>
-          <div class="uses">${Object.entries(PURPOSES).map(([k, p]) => `<button class="use ${k === cur.purpose ? 'on' : ''}" data-p="${k}">${ic(p.icon)}&nbsp; ${p.label}${k === cur.purpose ? ' ' + ic('circle-check') : ''}</button>`).join('')}</div>
-          <div class="meta">${ic('user')} Cultural heritage institution · Preliminary assessment · rules v${RULES_VERSION}</div>
-        </div>
-        <div class="verdict tone-${st.tone}"><div class="big">${ic({ ok: 'circle-check', info: 'info', warn: 'triangle-alert', bad: 'copyright' }[st.tone])}</div><div>
-          <h3>${st.label}</h3><p>${verdictText(A)}</p>
-          <div class="kv"><div><span>Suggested statement</span><br><b>${STATEMENTS[A.statement].label}</b></div>
-            <div><span>For “${PURPOSES[cur.purpose].label}”</span><br><b>${{ allowed: 'Allowed', conditional: 'Allowed under conditions', licence: 'Licence required', risk: 'Risk-managed use only' }[A.purpose.verdict]}</b></div>
-            ${A.objectPdFrom ? `<div><span>Whole object public domain</span><br><b>1 Jan ${A.objectPdFrom} (${J.name})</b></div>` : ''}</div>
-        </div></div>
         <div class="tabs">${tabs.map(([k, l, n]) => `<button class="tab ${k === tab ? 'on' : ''}" data-t="${k}">${l}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</div>
         <div id="tabbody">${TABS[tab](A)}</div>
-        <footer class="rf"><span>${ic('clock')} Assessed: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · as of ${asOf} · rules ${RULES_VERSION}</span><span>Structured record · ${cur.id}</span></footer>
       </div>
-    </div>
-    <footer class="rf"><span>RCAR · Transparency. Evidence. Accountability.</span><span>Proof of concept — decision support, not legal advice or permission.</span></footer>`;
+    </div>`;
   window.lucide?.createIcons();
 }
 
 function verdictText(A) {
-  const c = A.comps;
-  if (A.status === 'pd') return `All ${c.length} component(s) are in the public domain in ${JURISDICTIONS[cur.jurisdiction].name}. Reuse is possible; check residual issues (moral rights, depicted persons, institutional terms).`;
-  if (A.status === 'protected') return `${c.filter(x => x.result.status === 'protected').map(x => x.label).join(', ')} remain(s) protected. ${A.purpose.text}`;
-  if (A.status === 'likely_pd') return 'The rules point to public domain, but a fact or rule is uncertain. A rights officer must confirm before publication.';
-  return `The system abstains: ${A.gaps.filter(g => g.kind === 'fact').length} missing fact(s) could change the outcome. Publishing the complete object requires further review.`;
+  const names = st => A.comps.filter(c => c.result.status === st).map(c => c.label).join(', ');
+  if (A.status === 'pd') return `All components free in ${JURISDICTIONS[cur.jurisdiction].name}.`;
+  if (A.status === 'protected') return `${names('protected')}.`;
+  if (A.status === 'likely_pd') return 'Needs human confirmation before publication.';
+  const missing = A.gaps.filter(g => g.kind === 'fact').length;
+  return `${missing} missing fact${missing === 1 ? '' : 's'}, see Facts.`;
 }
 
 function objectCard() {
-  return `<div><div class="card obj"><div class="img">${cur.image ? `<img src="${cur.image}" alt="Uploaded image of the object">` : `<span class="ic-l">${ic(TYPE_ICON[cur.type] || 'package')}</span>`}
-      <label>${ic('upload')} Upload image<input type="file" accept="image/*" id="img" hidden></label></div>
-    <div class="body">
-      <div class="small muted">${ic(TYPE_ICON[cur.type] || 'package')} ${esc(cur.typeLabel || cur.type)}</div>
-      <textarea class="t" data-f="title" rows="1" aria-label="Title">${esc(cur.title)}</textarea>
-      <div class="desc">${esc(cur.description)}</div>
-      <div class="k">Publication / creation year</div><input data-f="year" type="number" value="${esc(cur.year)}">
-      <div class="k">Source institution</div><textarea data-f="institution" rows="1">${esc(cur.institution)}</textarea>
-      <div class="k">Object identifier</div><input data-f="identifier" class="mono" value="${esc(cur.identifier)}">
-      <div class="k">Object type</div><select data-f="type">${Object.keys(TYPE_ICON).map(t => `<option ${t === cur.type ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <div class="k">Current rights statement</div><select data-f="existingStatement"><option value="">— none —</option>${Object.keys(STATEMENTS).map(s => `<option ${s === cur.existingStatement ? 'selected' : ''}>${s}</option>`).join('')}</select>
-      <div class="k">Assessment scope</div><b>Work and digital representation</b>
-    </div></div>
-    <div class="note">${ic('shield-check')} <span>This record documents the assessment and its grounds. It does not grant permission to use the object. The image is auxiliary input only — legal status comes from facts, not pixels.</span></div></div>`;
+  const f = (k, label, v, extra = '') => `<dt>${label}</dt><dd><input data-f="${k}" value="${esc(v)}" ${extra}></dd>`;
+  return `<aside class="card obj">
+    <div class="img">${cur.image ? `<img src="${cur.image}" alt="">` : ic(TYPE_ICON[cur.type] || 'package')}
+      <label title="Upload image (not used by the rules)">${ic('upload')}<input type="file" accept="image/*" id="img" hidden></label></div>
+    <p class="desc">${esc(cur.description)}</p>
+    <dl>
+      <dt>Title</dt><dd><textarea data-f="title" rows="1">${esc(cur.title)}</textarea></dd>
+      ${f('year', 'Year', cur.year, 'type="number"')}
+      <dt>Holder</dt><dd><textarea data-f="institution" rows="1">${esc(cur.institution)}</textarea></dd>
+      <dt>ID</dt><dd><textarea data-f="identifier" class="mono" rows="1">${esc(cur.identifier)}</textarea></dd>
+      <dt>Type</dt><dd><select data-f="type">${Object.keys(TYPE_ICON).map(t => `<option ${t === cur.type ? 'selected' : ''}>${t}</option>`).join('')}</select></dd>
+      <dt>Current</dt><dd><select data-f="existingStatement"><option value="">none</option>${Object.keys(STATEMENTS).map(s => `<option ${s === cur.existingStatement ? 'selected' : ''}>${s}</option>`).join('')}</select></dd>
+    </dl></aside>`;
 }
 
-const STATUS_CHIP = r => { const s = STATUS[r.status]; return chip(s.tone, s.label.split(' —')[0]); };
+const STATUS_CHIP = r => chip(STATUS[r.status].tone, STATUS[r.status].label);
+const ext = (u, l) => `<a href="${u}" target="_blank" rel="noopener">${l}</a>`;
 
 const TABS = {
   assessment: A => `
-    <div class="sec-h"><h3>Component-level assessment</h3><span>${A.comps.length} component(s) · each layer of rights assessed separately</span></div>
-    <div class="card"><table><tr><th>Component</th><th>Author(s)</th><th>Status in ${cur.jurisdiction}</th><th>Public domain from</th><th>Basis</th></tr>
-      ${A.comps.map(c => `<tr><td><b>${esc(c.label)}</b></td><td>${c.authors.map(a => `${esc(a.name)} <span class="muted">${a.anonymous ? '(anonymous)' : `(${a.born ?? '?'}–${a.died ?? '?'})`}</span>`).join('<br>')}</td>
-        <td>${STATUS_CHIP(c.result)}${c.result.prob != null ? `<div class="small muted">P(PD) = ${c.result.prob.toFixed(2)}</div>` : ''}</td>
-        <td>${c.result.pdFrom ? `1 Jan ${c.result.pdFrom}` : c.result.minPdFrom ? `not before ${c.result.minPdFrom}` : c.result.status === 'pd' ? 'not protected' : '—'}</td><td class="small">${esc(c.result.basis)}</td></tr>`).join('')}
-    </table></div>
-    <div class="sec-h"><h3>Purpose: ${PURPOSES[cur.purpose].label}</h3></div>
-    <div class="card item"><p>${esc(A.purpose.text)}</p>${A.purpose.basis.length ? `<p class="small">Legal basis: ${A.purpose.basis.map(([l, u]) => `<a class="ref" href="${u}" target="_blank" rel="noopener">${l}</a>`).join(' · ')}</p>` : ''}</div>
+    <table><tr><th>Component</th><th>Author</th><th>Status</th><th>PD from</th><th>Basis</th></tr>
+      ${A.comps.map(c => `<tr><td><b>${esc(c.label)}</b></td><td>${c.authors.map(a => `${esc(a.name)} <span class="muted">${a.anonymous ? 'anon.' : `${a.born ?? '?'}–${a.died ?? '?'}`}</span>`).join('<br>')}</td>
+        <td>${STATUS_CHIP(c.result)}${c.result.prob != null ? ` <span class="muted mono">p=${c.result.prob.toFixed(2)}</span>` : ''}</td>
+        <td class="mono">${c.result.pdFrom ?? (c.result.minPdFrom ? `≥${c.result.minPdFrom}` : c.result.status === 'pd' ? 'n/a' : '?')}</td><td class="muted">${esc(c.result.basis)}</td></tr>`).join('')}
+    </table>
+    <h3>${PURPOSES[cur.purpose].label}: ${USE_VERDICT[A.purpose.verdict].toLowerCase()}</h3>
+    <p>${esc(A.purpose.text)} ${A.purpose.basis.map(([l, u]) => ext(u, l)).join(', ')}</p>
     ${A.status === 'protected' ? pathways(A) : ''}
-    ${A.residual.length ? `<div class="sec-h"><h3>Residual issues</h3><span>apply even in the public domain</span></div>${A.residual.map(r => `<div class="card item"><h4>${r.title}</h4><p class="muted">${esc(r.text)}</p></div>`).join('')}` : ''}`,
+    ${A.residual.length ? `<h3>Still applies</h3><table>${A.residual.map(r => `<tr><td style="width:140px"><b>${r.title}</b></td><td>${esc(r.text)}</td></tr>`).join('')}</table>` : ''}`,
 
   evidence: A => `
-    <div class="sec-h"><h3>Evidence and provenance</h3><span>edit facts → the assessment recalculates</span></div>
-    ${A.comps.map((c, ci) => `<div class="card item ed"><h4><input type="text" data-c="${ci}" data-k="label" value="${esc(c.label)}" style="font-weight:600;max-width:300px">
-        <span class="row small">Published <input type="number" data-c="${ci}" data-k="published" value="${c.published ?? ''}">
+    ${A.comps.map((c, ci) => `<div class="comp ed">
+      <div class="row"><input type="text" data-c="${ci}" data-k="label" value="${esc(c.label)}" class="lbl">
+        <label>publ. <input type="number" data-c="${ci}" data-k="published" value="${c.published ?? ''}"></label>
         <label><input type="checkbox" data-c="${ci}" data-k="photo" ${c.kind === 'photo' ? 'checked' : ''}> photo</label>
-        ${c.kind === 'photo' ? `<label><input type="checkbox" data-c="${ci}" data-k="reservation" ${c.reservation === false ? '' : 'checked'}> © reservation</label>` : ''}
-        <button class="btn sm" data-del="${ci}" title="Remove component">✕</button></span></h4>
-      <div class="small muted" style="display:grid;grid-template-columns:1fr 80px 80px auto auto;gap:6px"><span>Author</span><span>Born</span><span>Died</span><span></span><span></span></div>
-      ${c.authors.map((a, ai) => `<div class="a"><input type="text" data-c="${ci}" data-a="${ai}" data-k="name" value="${esc(a.name)}">
-        <input type="number" data-c="${ci}" data-a="${ai}" data-k="born" value="${a.born ?? ''}"><input type="number" data-c="${ci}" data-a="${ai}" data-k="died" value="${a.died ?? ''}">
-        <label class="small"><input type="checkbox" data-c="${ci}" data-a="${ai}" data-k="anonymous" ${a.anonymous ? 'checked' : ''}> anonymous</label>
-        ${a.anonymous ? '<span></span>' : `<button class="btn sm" data-wd="${ci}:${ai}">Look up in Wikidata</button>`}</div>
-        <div class="small" style="margin-left:4px">${a.source ? chip('ok', 'Linked · human-approved') + ` <span class="ref">${esc(a.source)}</span>` : a.anonymous ? chip('warn', 'Anonymity unconfirmed') : a.died ? chip('warn', 'Example fact · not externally verified') : chip('warn', 'Evidence gap')}</div>
-        ${(wd[a.name] || []).map(x => `<div class="cand">${x.error ? esc(x.error) : `<a href="https://www.wikidata.org/wiki/${x.id}" target="_blank" class="ref">${x.id}</a> <b>${esc(x.label)}</b> <span class="muted">${esc(x.desc || '')} · ${x.born ?? '?'}–${x.died ?? '?'}</span>
-          <button class="btn sm" style="margin-left:auto" data-use="${ci}:${ai}:${x.id}">Use these dates</button>`}</div>`).join('')}`).join('')}
-      <button class="btn sm" data-addauthor="${ci}">+ co-author</button></div>`).join('')}
-    <button class="btn sm" id="addcomp">+ Add component (e.g. illustrations, translation, preface)</button>
-    ${A.gaps.length ? `<div class="sec-h"><h3>Evidence gaps</h3><span>facts that could change the result</span></div>${A.gaps.map(g => `<div class="card item"><h4>${esc(g.component)} ${chip('warn', g.kind === 'legal' ? 'Legal verification' : 'Evidence gap')}</h4><p class="muted">${esc(g.text)}</p></div>`).join('')}` : ''}
-    <p class="small muted">Entity linking is done by deterministic lookup (Wikidata API) with human acceptance. In the full tool: VIAF, GND, ISNI, national authority files; LLM only as re-ranker for hard matches.</p>`,
+        ${c.kind === 'photo' ? `<label><input type="checkbox" data-c="${ci}" data-k="reservation" ${c.reservation === false ? '' : 'checked'}> © notice</label>` : ''}
+        <button class="icon" data-del="${ci}" title="Remove component">${ic('x')}</button></div>
+      ${c.authors.map((a, ai) => `<div class="a"><input type="text" data-c="${ci}" data-a="${ai}" data-k="name" value="${esc(a.name)}" placeholder="Author">
+        <input type="number" data-c="${ci}" data-a="${ai}" data-k="born" value="${a.born ?? ''}" placeholder="born"><input type="number" data-c="${ci}" data-a="${ai}" data-k="died" value="${a.died ?? ''}" placeholder="died">
+        <label><input type="checkbox" data-c="${ci}" data-a="${ai}" data-k="anonymous" ${a.anonymous ? 'checked' : ''}> anon.</label>
+        ${a.anonymous ? '<span></span>' : `<button class="btn sm" data-wd="${ci}:${ai}">Wikidata</button>`}
+        <span class="src">${a.source ? chip('ok', a.source) : a.anonymous ? chip('warn', 'unconfirmed') : a.died ? chip('neutral', 'unverified') : chip('warn', 'missing')}</span></div>
+        ${(wd[a.name] || []).map(x => `<div class="cand">${x.error ? esc(x.error) : `${ext(`https://www.wikidata.org/wiki/${x.id}`, x.id)} <b>${esc(x.label)}</b> <span class="muted">${x.born ?? '?'}–${x.died ?? '?'} · ${esc(x.desc || '')}</span>
+          <button class="btn sm" data-use="${ci}:${ai}:${x.id}">Use</button>`}</div>`).join('')}`).join('')}
+      <button class="link" data-addauthor="${ci}">+ co-author</button></div>`).join('')}
+    <button class="btn sm" id="addcomp">${ic('plus')} Component</button>
+    ${A.gaps.length ? `<h3>Gaps</h3><ul>${A.gaps.map(g => `<li><b>${esc(g.component)}:</b> ${esc(g.text)}</li>`).join('')}</ul>` : ''}`,
 
-  actions: A => `<div class="sec-h"><h3>Next actions</h3><span>generated from gaps and status</span></div>
-    ${A.actions.length ? A.actions.map(a => `<div class="card item"><h4>${esc(a.text)} ${chip({ high: 'bad', medium: 'warn', low: 'info' }[a.pr], a.pr)}</h4>
-      <p class="small muted">Owner: ${a.who}${a.tool ? ` · ${a.tool.startsWith('http') ? `<a href="${a.tool}" target="_blank">${a.tool}</a>` : a.tool}` : ''}</p></div>`).join('') : '<div class="card item">No open actions.</div>'}`,
+  actions: A => A.actions.length ? `<table><tr><th>Priority</th><th>Action</th><th>Owner</th></tr>${A.actions.map(a => `<tr><td>${chip({ high: 'bad', medium: 'warn', low: 'info' }[a.pr], a.pr)}</td>
+      <td>${esc(a.text)}${a.tool?.startsWith('http') ? ' ' + ext(a.tool, ic('external-link')) : ''}</td><td class="muted">${a.who}</td></tr>`).join('')}</table>` : '<p class="muted">Nothing to do.</p>',
 
-  map: A => `<div class="sec-h"><h3>Where an exception may apply: ${PURPOSES[cur.purpose].label}</h3><span>EU-27</span></div>
-    <div class="card panel"><div class="tiles">${EU.map(cc => `<div class="tile t-${A.exceptions[cc]} ${cc === cur.jurisdiction ? 'cur' : ''}" title="${cc}: ${A.exceptions[cc]}">${cc}</div>`).join('')}</div>
-    <div class="legend"><span><i class="t-yes"></i>${A.status === 'pd' ? 'Public domain / exception available' : 'Exception available'}</span><span><i class="t-conditional"></i>Under conditions</span><span><i class="t-no"></i>No exception — licence</span><span><i class="t-nodata"></i>Not modelled in PoC</span></div>
-    <p class="small muted">${A.status === 'pd' ? 'Term of protection is harmonised (70 years p.m.a.), but transitional national rules may differ — check other jurisdictions before cross-border use.' :
-      cur.purpose === 'exhibition' ? 'Art. 5(3)(j) InfoSoc is optional; values for PL, DE, NL, HU, PT are illustrative placeholders to be replaced with the reCreating Europe / copyrightflexibilities.eu dataset.' :
-      'Mandatory DSM exceptions apply in all Member States, though national implementation details differ (Trapova & Jütte 2023).'}</p></div>`,
+  map: A => `<div class="tiles">${EU.map(cc => `<div class="tile t-${A.exceptions[cc]} ${cc === cur.jurisdiction ? 'cur' : ''}" title="${cc}: ${A.exceptions[cc]}">${cc}</div>`).join('')}</div>
+    <div class="legend"><span><i class="t-yes"></i>${A.status === 'pd' ? 'free' : 'exception'}</span><span><i class="t-conditional"></i>conditional</span><span><i class="t-no"></i>licence</span><span><i class="t-nodata"></i>no data</span></div>
+    <p class="muted">${A.status === 'pd' ? 'Term is harmonised at 70 years p.m.a.; national transitional rules can still differ.' :
+      cur.purpose === 'exhibition' ? 'Art. 5(3)(j) InfoSoc is optional. Values for PL, DE, NL, HU, PT are placeholders until the reCreating Europe dataset is loaded.' :
+      'Mandatory DSM exception or none; national implementation details differ.'}</p>`,
 
-  trace: A => `<div class="sec-h"><h3>Rule trace</h3><span>explicit, versioned rules · ${RULES_VERSION}</span></div>
-    ${A.comps.map(c => `<div class="card item"><h4>${esc(c.label)} ${STATUS_CHIP(c.result)}</h4><ol class="trace">${c.result.trace.map(t => `<li><code>${t.rule}</code> ${esc(t.text)} ${t.ref ? `<a class="small" href="${t.ref}" target="_blank" rel="noopener">source ↗</a>` : ''}</li>`).join('')}</ol></div>`).join('')}
-    <p class="small muted">Object status = most restrictive component. Abstention threshold P ≥ ${ABSTAIN_THRESHOLD} is illustrative; in the project it would be set by conformal calibration on an expert-labelled benchmark.</p>`,
+  trace: A => `${A.comps.map(c => `<h3>${esc(c.label)} ${STATUS_CHIP(c.result)}</h3><ol class="trace">${c.result.trace.map(t => `<li><code>${t.rule}</code> ${esc(t.text)} ${t.ref ? ext(t.ref, ic('external-link')) : ''}</li>`).join('')}</ol>`).join('')}
+    <p class="muted">Rules ${RULES_VERSION}. Object status = most restrictive component. Abstention threshold ${ABSTAIN_THRESHOLD} is not calibrated.</p>`,
 
-  validation: A => `<div class="sec-h"><h3>Validation of the existing rights statement</h3></div>
-    <div class="card item"><table><tr><th>Current</th><th>Suggested</th><th>Result</th></tr>
-      <tr><td>${cur.existingStatement ? STATEMENTS[cur.existingStatement].label : '<span class="muted">none</span>'}</td><td><a href="${STATEMENTS[A.statement].uri}" target="_blank">${STATEMENTS[A.statement].label}</a></td>
-      <td>${!cur.existingStatement ? chip('info', 'Missing') : A.mismatch ? chip('bad', 'Mismatch') : chip('ok', 'Consistent')}</td></tr></table>
-      ${A.mismatch ? `<p>${esc(A.mismatch)}</p>` : ''}</div>
-    <div class="sec-h"><h3>Human review</h3><span>the system never publishes on its own</span></div>
-    <div class="card item ed"><div class="row"><input type="text" id="reviewer" placeholder="Reviewer name / role" style="max-width:260px">
-      <button class="btn sm" data-review="Approved">Approve assessment</button><button class="btn sm" data-review="Returned for legal review">Return for legal review</button></div>
-      ${cur.review ? `<p class="small">${chip(cur.review.decision === 'Approved' ? 'ok' : 'warn', cur.review.decision)} by ${esc(cur.review.who)} · ${cur.review.t.toLocaleString()}</p>` : ''}</div>`,
+  validation: A => `<table><tr><th>Current</th><th>Suggested</th><th></th></tr>
+      <tr><td>${cur.existingStatement ?? '<span class="muted">none</span>'}</td><td>${ext(STATEMENTS[A.statement].uri, STATEMENTS[A.statement].label)}</td>
+      <td>${!cur.existingStatement ? chip('info', 'missing') : A.mismatch ? chip('bad', 'mismatch') : chip('ok', 'ok')}</td></tr></table>
+    ${A.mismatch ? `<p>${esc(A.mismatch)}</p>` : ''}
+    <h3>Review</h3>
+    <div class="row ed"><input type="text" id="reviewer" placeholder="Reviewer" style="width:200px">
+      <button class="btn sm" data-review="Approved">Approve</button><button class="btn sm" data-review="Sent to legal review">Send to lawyer</button></div>
+    ${cur.review ? `<p>${chip(cur.review.decision === 'Approved' ? 'ok' : 'warn', cur.review.decision)} ${esc(cur.review.who)}, ${cur.review.t.toLocaleString()}</p>` : ''}`,
 
-  history: () => `<div class="sec-h"><h3>History</h3><span>audit log of this session</span></div>
-    <div class="card"><table>${cur.history.map(h => `<tr><td class="small muted" style="width:170px">${h.t.toLocaleString()}</td><td>${esc(h.text)}</td></tr>`).join('')}</table></div>`,
+  history: () => `<table>${cur.history.map(h => `<tr><td class="muted mono" style="width:150px">${h.t.toLocaleTimeString()}</td><td>${esc(h.text)}</td></tr>`).join('')}</table>`,
 };
 
 function pathways(A) {
   const orphan = ['book', 'periodical', 'film'].includes(cur.type);
   const rows = [
-    ['Licence from rightholder / CMO', 'low', `Negotiate with heirs, publisher or ${JURISDICTIONS[cur.jurisdiction].cmo}.`],
-    ['Exception-based use', { allowed: 'low', conditional: 'medium', licence: 'n/a', risk: 'medium' }[A.purpose.verdict], A.purpose.basis.map(b => b[0]).join(', ') || 'No exception covers this purpose.'],
-    ['Out-of-commerce regime (Art. 8 DSM)', 'low', 'Non-commercial online use via CMO licence or fallback exception; register on EUIPO portal.'],
-    ...(orphan ? [['Orphan works (Dir. 2012/28)', 'medium', 'Only if rightholders cannot be found after diligent search.']] : []),
-    ['Risk-managed use', 'high', 'Publish with take-down policy and documented reasoning. Institution bears the risk.'],
+    ['Licence', 'low', `Heirs, publisher or ${JURISDICTIONS[cur.jurisdiction].cmo}.`],
+    ...(A.purpose.verdict === 'licence' ? [] : [['Exception', A.purpose.verdict === 'allowed' ? 'low' : 'medium', A.purpose.basis.map(b => b[0]).join(', ')]]),
+    ['Out of commerce', 'low', 'Art. 8 DSM: CMO licence or fallback exception, EUIPO portal.'],
+    ...(orphan ? [['Orphan work', 'medium', 'Dir. 2012/28, after diligent search.']] : []),
+    ['Take the risk', 'high', 'Documented reasoning and take-down policy.'],
   ];
-  return `<div class="sec-h"><h3>Reuse pathways & risk</h3><span>risk matrix (illustrative)</span></div>
-    <div class="card"><table><tr><th>Pathway</th><th>Legal risk</th><th>Notes</th></tr>${rows.map(([p, r, n]) => `<tr><td><b>${p}</b></td><td>${r === 'n/a' ? '<span class="muted">n/a</span>' : chip({ low: 'ok', medium: 'warn', high: 'bad' }[r], r)}</td><td class="small">${esc(n)}</td></tr>`).join('')}</table></div>`;
+  return `<h3>Options</h3><table>${rows.map(([p, r, n]) => `<tr><td style="width:140px"><b>${p}</b></td><td style="width:80px">${chip({ low: 'ok', medium: 'warn', high: 'bad' }[r], r + ' risk')}</td><td>${esc(n)}</td></tr>`).join('')}</table>`;
 }
 
 // ---------- Wikidata lookup (deterministic, CORS via origin=*) ----------
@@ -183,7 +165,7 @@ document.addEventListener('click', async e => {
   else if (d.p) { cur.purpose = d.p; log(`Intended use set to “${PURPOSES[d.p].label}”`); }
   else if (d.t) tab = d.t;
   else if (t.id === 'new') {
-    records.push({ id: `RCAR-${String(200 + records.length).padStart(6, '0')}`, title: 'New object', type: 'book', typeLabel: 'New object', year: '', institution: '', identifier: '', description: 'Enter facts in the “Evidence & facts” tab.',
+    records.push({ id: `RCAR-${String(200 + records.length).padStart(6, '0')}`, title: 'New object', type: 'book', typeLabel: 'New object', year: '', institution: '', identifier: '', description: '',
       jurisdiction: 'PL', purpose: 'online', existingStatement: null, components: [{ label: 'Work', authors: [{ name: '' }] }], history: [{ t: new Date(), text: 'Record created manually' }] });
     cur = records.at(-1); tab = 'evidence';
   }
@@ -192,8 +174,8 @@ document.addEventListener('click', async e => {
   else if (d.addauthor) { cur.components[+d.addauthor].authors.push({ name: '' }); }
   else if (d.wd) {
     const [ci, ai] = d.wd.split(':').map(Number), a = cur.components[ci].authors[ai];
-    t.textContent = 'Searching…';
-    try { wd[a.name] = await wikidata(a.name.replace(/\(.*?\)/g, '').trim()); if (!wd[a.name].length) wd[a.name] = [{ error: 'No matching person found in Wikidata — candidate for diligent search.' }]; }
+    t.textContent = '…';
+    try { wd[a.name] = await wikidata(a.name.replace(/\(.*?\)/g, '').trim()); if (!wd[a.name].length) wd[a.name] = [{ error: 'No person found in Wikidata.' }]; }
     catch { wd[a.name] = [{ error: 'Wikidata not reachable.' }]; }
     log(`Wikidata lookup for “${a.name}”`);
   }
@@ -209,8 +191,8 @@ document.addEventListener('click', async e => {
   }
   else if (t.id === 'copy') {
     const A = assess(cur, asOf);
-    await navigator.clipboard.writeText(`${cur.id} — ${cur.title}\nJurisdiction: ${cur.jurisdiction}, as of ${asOf}\nStatus: ${STATUS[A.status].label}\nSuggested statement: ${STATEMENTS[A.statement].label}\nPurpose: ${PURPOSES[cur.purpose].label} → ${A.purpose.text}\n` +
-      A.comps.map(c => `- ${c.label}: ${STATUS[c.result.status].label}${c.result.pdFrom ? ` (PD from 1 Jan ${c.result.pdFrom})` : ''}`).join('\n') + `\nRules ${RULES_VERSION}. Decision support, not legal advice.`);
+    await navigator.clipboard.writeText(`${cur.id}: ${cur.title}\nJurisdiction: ${cur.jurisdiction}, as of ${asOf}\nStatus: ${STATUS[A.status].label}\nSuggested statement: ${STATEMENTS[A.statement].label}\nPurpose: ${PURPOSES[cur.purpose].label} → ${A.purpose.text}\n` +
+      A.comps.map(c => `- ${c.label}: ${STATUS[c.result.status].label}${c.result.pdFrom ? ` (PD from 1 Jan ${c.result.pdFrom})` : ''}`).join('\n') + `\nRules ${RULES_VERSION}. Not legal advice.`);
     t.textContent = 'Copied'; return;
   }
   else return;

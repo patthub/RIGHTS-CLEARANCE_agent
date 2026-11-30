@@ -30,13 +30,13 @@ export const JURISDICTIONS = {
 };
 
 export const PURPOSES = {
-  preservation: { label: 'Digitisation for preservation', icon: 'archive' },
-  online: { label: 'Open online publication', icon: 'globe' },
-  exhibition: { label: 'Exhibition & catalogue', icon: 'frame' },
-  education: { label: 'Education (digital teaching)', icon: 'graduation-cap' },
-  tdm: { label: 'Research / text & data mining', icon: 'microscope' },
-  ai: { label: 'Commercial AI training', icon: 'sparkles' },
-  commercial: { label: 'Commercial creative reuse', icon: 'shopping-bag' },
+  preservation: { label: 'Preservation copy', short: 'Preservation', icon: 'archive' },
+  online: { label: 'Online publication', short: 'Online', icon: 'globe' },
+  exhibition: { label: 'Exhibition catalogue', short: 'Exhibition', icon: 'frame' },
+  education: { label: 'Digital teaching', short: 'Teaching', icon: 'graduation-cap' },
+  tdm: { label: 'Research TDM', short: 'TDM', icon: 'microscope' },
+  ai: { label: 'Commercial AI training', short: 'AI training', icon: 'cpu' },
+  commercial: { label: 'Commercial reuse', short: 'Commercial', icon: 'shopping-bag' },
 };
 
 // ---------- probabilistic estimate of an unknown death year (research proposal, illustrative) ----------
@@ -75,7 +75,7 @@ export function assessComponent(c, juris, asOf) {
 
   if (juris === 'PL' && c.kind === 'photo' && pubYear && pubYear < 1994 && c.reservation === false) {
     trace.push({ rule: 'PL-PHOTO-PRE1994', text: `Photograph published in ${pubYear} without a copyright reservation: under the 1926/1952 Acts such photographs were not protected and the 1994 Act did not revive protection.`, ref: 'https://eli.gov.pl/eli/DU/2024/1254/ogl/pol/pdf' });
-    gaps.push({ kind: 'legal', text: 'Transitional rule for pre-1994 photographs must be confirmed by the PL legal team (UJ).' });
+    gaps.push({ kind: 'legal', text: 'Pre-1994 photo rule needs confirmation by the PL legal team.' });
     return { status: 'likely_pd', pdFrom: null, prob: null, trace, gaps, basis: 'PL transitional rule (to verify)' };
   }
 
@@ -85,7 +85,7 @@ export function assessComponent(c, juris, asOf) {
       const pdFrom = pubYear + 71;
       trace.push({ rule: `${juris}-ANON`, text: `Anonymous work: 70 years from first lawful publication (${pubYear}), counted from 1 January of the following year → public domain from 1 Jan ${pdFrom}. (${J.anon})`, ref: EURLEX.term });
       trace.push({ rule: 'EU-TERM-1(3)', text: 'If the author’s identity is later revealed, the term is recalculated from the author’s death.', ref: EURLEX.term });
-      gaps.push({ kind: 'search', text: 'Confirm anonymity by diligent search (author could still be identified).' });
+      gaps.push({ kind: 'search', text: 'Confirm anonymity by diligent search.' });
       return { status: asOf >= pdFrom ? 'pd' : 'protected', pdFrom, trace, gaps, basis: J.anon };
     }
     trace.push({ rule: `${juris}-ANON`, text: 'Anonymous and no publication date: term cannot be calculated.', ref: EURLEX.term });
@@ -110,7 +110,7 @@ export function assessComponent(c, juris, asOf) {
   let p = 1;
   for (const a of unknown) {
     const pa = probDiedBy(a, alive, asOf - 71);
-    gaps.push({ kind: 'fact', text: `Death date of ${a.name} is unknown — look up in VIAF / Wikidata / national authority file.`, author: a.name });
+    gaps.push({ kind: 'fact', text: `Death date of ${a.name} unknown. Check VIAF, Wikidata or the national authority file.`, author: a.name });
     if (pa == null) { p = null; break; }
     p *= pa;
     trace.push({ rule: 'EST-LIFESPAN', text: `${a.name}: death year unknown (born ${a.born ?? '?'}, alive in ${alive ?? '?'}). Estimated P(died by ${asOf - 71}) = ${pa.toFixed(2)}.`, ref: null });
@@ -134,9 +134,9 @@ export function assessComponent(c, juris, asOf) {
 const ORDER = ['protected', 'unknown', 'likely_pd', 'pd'];
 export const STATUS = {
   pd: { label: 'Public domain', tone: 'ok' },
-  likely_pd: { label: 'Likely public domain — confirm', tone: 'info' },
-  unknown: { label: 'Undetermined — further assessment required', tone: 'warn' },
-  protected: { label: 'Protected by copyright', tone: 'bad' },
+  likely_pd: { label: 'Likely public domain', tone: 'info' },
+  unknown: { label: 'Undetermined', tone: 'warn' },
+  protected: { label: 'In copyright', tone: 'bad' },
 };
 export const STATEMENTS = {
   PDM: { label: 'Public Domain Mark 1.0', uri: 'http://creativecommons.org/publicdomain/mark/1.0/' },
@@ -166,31 +166,31 @@ export function assess(obj, asOf) {
 }
 
 function statementIssue(existing, status) {
-  if (existing.startsWith('CC') && status === 'pd') return 'A Creative Commons licence was applied to a public-domain work — the institution holds no copyright to license (most common error found by Kennisland, 2018–2019).';
-  if (existing.startsWith('CC') && status !== 'pd') return 'A Creative Commons licence requires the licensor to hold the rights — check that the institution owns them.';
-  if (existing === 'InC' && status === 'pd') return 'Marked “In Copyright”, but the rules indicate public domain — access is restricted without need.';
-  if (existing === 'PDM' && status !== 'pd') return 'Marked as public domain, but the rules do not confirm it — publication risk.';
-  return 'Existing statement differs from the suggested one.';
+  if (existing.startsWith('CC') && status === 'pd') return 'CC licence on a public-domain work. There is nothing to license (the most common error in the Kennisland 2018–2019 audits).';
+  if (existing.startsWith('CC') && status !== 'pd') return 'A CC licence needs the licensor to own the rights. Check that the institution does.';
+  if (existing === 'InC' && status === 'pd') return 'Marked In Copyright, but the rules say public domain.';
+  if (existing === 'PDM' && status !== 'pd') return 'Marked public domain, but the rules do not confirm it.';
+  return 'Differs from the suggested statement.';
 }
 
 // ---------- purpose of use ----------
 function purposeAssessment(obj, status, comps) {
   const J = JURISDICTIONS[obj.jurisdiction];
   const p = obj.purpose;
-  if (status === 'pd') return { verdict: 'allowed', text: 'No copyright restrictions for this purpose. See residual issues below.', basis: [] };
-  if (status === 'likely_pd') return { verdict: 'risk', text: 'Probably free to use, but a human must confirm the status before publication. Document the reasoning (risk-managed use).', basis: [] };
+  if (status === 'pd') return { verdict: 'allowed', text: 'No copyright restriction.', basis: [] };
+  if (status === 'likely_pd') return { verdict: 'risk', text: 'Confirm the status first and record who decided.', basis: [] };
   const orphanEligible = ['book', 'periodical', 'film'].includes(obj.type);
   const map = {
-    preservation: { verdict: 'allowed', text: 'Mandatory exception for preservation copies of works permanently in the collection.', basis: [['Art. 6 DSM Directive', EURLEX.dsm]] },
-    tdm: { verdict: 'allowed', text: 'Mandatory TDM exception for research organisations and cultural heritage institutions with lawful access.', basis: [['Art. 3 DSM Directive', EURLEX.dsm]] },
-    education: { verdict: 'conditional', text: 'Digital teaching exception: secure electronic environment, non-commercial, with attribution; some Member States give priority to available licences.', basis: [['Art. 5 DSM Directive', EURLEX.dsm]] },
-    exhibition: { verdict: 'conditional', text: 'Optional exception for advertising exhibitions / catalogues — implemented differently across Member States (see map).', basis: [['Art. 5(3)(j) InfoSoc', EURLEX.infosoc]] },
-    ai: { verdict: 'conditional', text: 'Commercial TDM allowed only if rightholders have not reserved rights (opt-out, machine-readable for online content). GPAI providers also have transparency duties.', basis: [['Art. 4 DSM Directive', EURLEX.dsm], ['Art. 53 AI Act', EURLEX.aiact]] },
-    online: { verdict: 'licence', text: `No general exception. Options: licence, out-of-commerce regime${orphanEligible ? ', or orphan-works exception after diligent search' : ''}.`, basis: [['Art. 8–11 DSM Directive', EURLEX.dsm], ...(orphanEligible ? [['Directive 2012/28/EU', EURLEX.orphan]] : [])] },
-    commercial: { verdict: 'licence', text: `Licence from the rightholder(s) or ${J.cmo} required. No exception covers commercial creative reuse.`, basis: [] },
+    preservation: { verdict: 'allowed', text: 'Mandatory exception for works permanently in the collection.', basis: [['Art. 6 DSM Directive', EURLEX.dsm]] },
+    tdm: { verdict: 'allowed', text: 'Mandatory exception for research organisations and CHIs with lawful access.', basis: [['Art. 3 DSM Directive', EURLEX.dsm]] },
+    education: { verdict: 'conditional', text: 'Secure network, non-commercial, with attribution. Some states prefer available licences.', basis: [['Art. 5 DSM Directive', EURLEX.dsm]] },
+    exhibition: { verdict: 'conditional', text: 'Optional exception, differs by country (see EU map).', basis: [['Art. 5(3)(j) InfoSoc', EURLEX.infosoc]] },
+    ai: { verdict: 'conditional', text: 'Allowed unless the rightholder opted out. GPAI providers have transparency duties.', basis: [['Art. 4 DSM Directive', EURLEX.dsm], ['Art. 53 AI Act', EURLEX.aiact]] },
+    online: { verdict: 'licence', text: `No exception. Licence, out-of-commerce regime${orphanEligible ? ' or orphan works' : ''}.`, basis: [['Art. 8–11 DSM Directive', EURLEX.dsm], ...(orphanEligible ? [['Directive 2012/28/EU', EURLEX.orphan]] : [])] },
+    commercial: { verdict: 'licence', text: `Licence from rightholders or ${J.cmo}.`, basis: [] },
   };
   const r = map[p];
-  if (status === 'unknown') return { ...r, verdict: r.verdict === 'allowed' ? 'allowed' : 'risk', text: (r.verdict === 'allowed' ? r.text + ' Applies regardless of the unresolved status.' : 'Status unresolved. ' + r.text) };
+  if (status === 'unknown') return { ...r, verdict: r.verdict === 'allowed' ? 'allowed' : 'risk', text: (r.verdict === 'allowed' ? r.text + ' Works whatever the status.' : 'Status unresolved. ' + r.text) };
   return r;
 }
 
@@ -214,25 +214,25 @@ function nextActions(obj, status, comps, mismatch) {
   const out = [];
   for (const c of comps) for (const g of c.result.gaps) {
     if (g.kind === 'fact') out.push({ pr: 'high', text: g.text, who: 'Cataloguer', tool: 'Wikidata / VIAF lookup' });
-    if (g.kind === 'search') out.push({ pr: 'medium', text: `${c.label}: ${g.text} Check the EUIPO Orphan Works Database.`, who: 'Rights officer', tool: 'https://euipo.europa.eu/orphanworks/' });
+    if (g.kind === 'search') out.push({ pr: 'medium', text: `${c.label}: ${g.text} Check the EUIPO orphan works database.`, who: 'Rights officer', tool: 'https://euipo.europa.eu/orphanworks/' });
     if (g.kind === 'legal') out.push({ pr: 'high', text: g.text, who: 'Legal expert', tool: null });
   }
   if (status === 'protected') {
-    if (['online', 'commercial'].includes(obj.purpose)) out.push({ pr: 'high', text: `Identify rightholders (heirs, publisher) or contact ${J.cmo} for a licence.`, who: 'Rights officer', tool: null });
-    if (obj.purpose === 'online') out.push({ pr: 'medium', text: 'Check whether the work is out of commerce and can be registered on the EUIPO Out-of-Commerce Works Portal (6 months before use).', who: 'Rights officer', tool: 'https://euipo.europa.eu/out-of-commerce/' });
+    if (['online', 'commercial'].includes(obj.purpose)) out.push({ pr: 'high', text: `Find rightholders (heirs, publisher) or ask ${J.cmo} for a licence.`, who: 'Rights officer', tool: null });
+    if (obj.purpose === 'online') out.push({ pr: 'medium', text: 'Check out-of-commerce status; register on the EUIPO portal 6 months before use.', who: 'Rights officer', tool: 'https://euipo.europa.eu/out-of-commerce/' });
     const next = comps.filter(c => c.result.pdFrom).map(c => c.result.pdFrom);
-    if (next.length) out.push({ pr: 'low', text: `Schedule re-assessment: first component enters public domain on 1 Jan ${Math.min(...next)}.`, who: 'System', tool: null });
+    if (next.length) out.push({ pr: 'low', text: `Re-assess in ${Math.min(...next)}, when the first component becomes free.`, who: 'System', tool: null });
   }
-  if (status === 'likely_pd') out.push({ pr: 'high', text: 'Human confirmation of the likely-PD status before publication; record reviewer and date.', who: 'Rights officer', tool: null });
-  if (mismatch) out.push({ pr: 'high', text: `Correct the rights statement in the collection system / Europeana record (currently “${obj.existingStatement}”).`, who: 'Cataloguer', tool: null });
+  if (status === 'likely_pd') out.push({ pr: 'high', text: 'Confirm status before publication; record reviewer and date.', who: 'Rights officer', tool: null });
+  if (mismatch) out.push({ pr: 'high', text: `Fix the rights statement in the collection system and Europeana (now ${obj.existingStatement}).`, who: 'Cataloguer', tool: null });
   return out;
 }
 
 function residualIssues(obj, comps) {
   const J = JURISDICTIONS[obj.jurisdiction];
   const r = [{ title: 'Moral rights', text: J.moral }];
-  if (comps.some(c => c.kind === 'photo') || obj.type === 'photo') r.push({ title: 'Depicted persons', text: J.image });
-  if (comps.some(c => c.reproductionOfPD)) r.push({ title: 'Reproductions', text: 'Under Art. 14 DSM the institution cannot claim copyright in a faithful reproduction; terms of use may still apply contractually.' });
-  r.push({ title: 'Institutional policy', text: 'Donor agreements, deposit contracts or institutional terms may restrict use independently of copyright.' });
+  if (comps.some(c => c.kind === 'photo') || obj.type === 'photo') r.push({ title: 'People shown', text: J.image });
+  if (comps.some(c => c.reproductionOfPD)) r.push({ title: 'Reproductions', text: 'Art. 14 DSM: no copyright in a faithful reproduction. Contract terms may still apply.' });
+  r.push({ title: 'Contracts', text: 'Donor or deposit agreements can restrict use regardless of copyright.' });
   return r;
 }

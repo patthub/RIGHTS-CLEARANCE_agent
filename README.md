@@ -1,4 +1,4 @@
-# RCAR — Rights Clearance Assessment Record (proof of concept)
+# RCAR: Rights Clearance Assessment Record (proof of concept)
 
 Static prototype of an AI-supported rights-clearance tool for cultural heritage collections.
 **Live:** https://patthub.github.io/RIGHTS-CLEARANCE_agent/
