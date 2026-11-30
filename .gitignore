@@ -1,0 +1,5 @@
+# working documents stay local (grant draft & notes)
+*.pdf
+*.png
+rights-clearance-projekt-claude-code.md
+.DS_Store
