@@ -2,11 +2,13 @@ import { assess, JURISDICTIONS, PURPOSES, STATUS, STATEMENTS, EU, ABSTAIN_THRESH
 import { EXAMPLES } from './examples.js';
 
 const records = structuredClone(EXAMPLES).map(r => ({ ...r, history: [{ t: new Date(), text: 'Record loaded from example set' }] }));
-let cur = records[0], tab = 'assessment', asOf = new Date().getFullYear();
+const [hRec, hTab] = location.hash.slice(1).split('/');
+let cur = records.find(r => r.id === hRec) || records[0], tab = hTab || 'assessment', asOf = new Date().getFullYear();
 const wd = {}; // Wikidata candidates per author name
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const TYPE_ICON = { book: '📕', painting: '🖼', photo: '📷', print: '🪵', periodical: '📰', sculpture: '🗿', film: '🎞', other: '📦' };
+const TYPE_ICON = { book: 'book-open', painting: 'frame', photo: 'camera', print: 'stamp', periodical: 'newspaper', sculpture: 'landmark', film: 'film', other: 'package' };
+const ic = n => `<i data-lucide="${n}"></i>`;
 const TONE_COLOR = { ok: 'var(--ok)', info: 'var(--info)', warn: 'var(--warn)', bad: 'var(--bad)' };
 const chip = (tone, text) => `<span class="chip tone-${tone}">${esc(text)}</span>`;
 const log = text => cur.history.unshift({ t: new Date(), text });
@@ -21,10 +23,11 @@ function renderList() {
 }
 
 function render() {
+  history.replaceState(null, '', `#${cur.id}/${tab}`);
   renderList();
   const A = assess(cur, asOf), st = STATUS[A.status], J = JURISDICTIONS[cur.jurisdiction];
   const nEvidence = A.comps.reduce((n, c) => n + (c.authors?.length || 0), 0) + A.gaps.length;
-  const tabs = [['assessment', 'Rights assessment'], ['evidence', 'Evidence & facts', nEvidence], ['actions', 'Next actions', A.actions.length],
+  const tabs = [['assessment', 'Rights assessment'], ['evidence', 'Evidence', nEvidence], ['actions', 'Next actions', A.actions.length],
     ['map', 'Exceptions map'], ['trace', 'Rule trace'], ['validation', 'Validation', A.mismatch ? '!' : ''], ['history', 'History', cur.history.length]];
   $('#main').innerHTML = `
     <div class="crumbs">Rights assessment › Object record › <b>${cur.id}</b></div>
@@ -32,19 +35,19 @@ function render() {
       <div class="eyebrow">Rights clearance · assessment record</div>
       <h1>From evidence to an informed decision.</h1>
       <p class="sub">Object rights assessment in the context of its intended use.</p></div>
-      <div class="row" style="margin-top:22px"><button class="btn" id="copy">⧉ Copy record</button><button class="btn primary" id="export">⤓ Export JSON</button></div>
+      <div class="row" style="margin-top:22px"><button class="btn" id="copy">${ic('copy')} Copy record</button><button class="btn primary" id="export">${ic('download')} Export JSON</button></div>
     </div>
     <div class="grid">
       ${objectCard()}
       <div>
         <div class="card panel">
-          <div class="row"><h3>Intended use</h3>
+          <div class="row"><h3>${ic('target')} Intended use</h3>
             <div class="ctl">Jurisdiction <select id="juris">${Object.entries(JURISDICTIONS).map(([k, v]) => `<option value="${k}" ${k === cur.jurisdiction ? 'selected' : ''}>${k} · ${v.name}</option>`).join('')}</select>
               Assess as of <input id="asof" type="number" min="1900" max="2200" value="${asOf}"></div></div>
-          <div class="uses">${Object.entries(PURPOSES).map(([k, p]) => `<button class="use ${k === cur.purpose ? 'on' : ''}" data-p="${k}">${p.icon}&nbsp; ${p.label}${k === cur.purpose ? ' ✓' : ''}</button>`).join('')}</div>
-          <div class="meta">👤 Cultural heritage institution · Preliminary assessment · rules v${RULES_VERSION}</div>
+          <div class="uses">${Object.entries(PURPOSES).map(([k, p]) => `<button class="use ${k === cur.purpose ? 'on' : ''}" data-p="${k}">${ic(p.icon)}&nbsp; ${p.label}${k === cur.purpose ? ' ' + ic('circle-check') : ''}</button>`).join('')}</div>
+          <div class="meta">${ic('user')} Cultural heritage institution · Preliminary assessment · rules v${RULES_VERSION}</div>
         </div>
-        <div class="verdict tone-${st.tone}"><div class="big">${{ ok: '✓', info: 'ℹ', warn: '⚠', bad: '©' }[st.tone]}</div><div>
+        <div class="verdict tone-${st.tone}"><div class="big">${ic({ ok: 'circle-check', info: 'info', warn: 'triangle-alert', bad: 'copyright' }[st.tone])}</div><div>
           <h3>${st.label}</h3><p>${verdictText(A)}</p>
           <div class="kv"><div><span>Suggested statement</span><br><b>${STATEMENTS[A.statement].label}</b></div>
             <div><span>For “${PURPOSES[cur.purpose].label}”</span><br><b>${{ allowed: 'Allowed', conditional: 'Allowed under conditions', licence: 'Licence required', risk: 'Risk-managed use only' }[A.purpose.verdict]}</b></div>
@@ -52,10 +55,11 @@ function render() {
         </div></div>
         <div class="tabs">${tabs.map(([k, l, n]) => `<button class="tab ${k === tab ? 'on' : ''}" data-t="${k}">${l}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</div>
         <div id="tabbody">${TABS[tab](A)}</div>
-        <footer class="rf"><span>🕓 Assessed: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · as of ${asOf} · rules ${RULES_VERSION}</span><span>Structured record · ${cur.id}</span></footer>
+        <footer class="rf"><span>${ic('clock')} Assessed: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · as of ${asOf} · rules ${RULES_VERSION}</span><span>Structured record · ${cur.id}</span></footer>
       </div>
     </div>
     <footer class="rf"><span>RCAR · Transparency. Evidence. Accountability.</span><span>Proof of concept — decision support, not legal advice or permission.</span></footer>`;
+  window.lucide?.createIcons();
 }
 
 function verdictText(A) {
@@ -67,20 +71,20 @@ function verdictText(A) {
 }
 
 function objectCard() {
-  return `<div class="card obj"><div class="img">${cur.image ? `<img src="${cur.image}" alt="Uploaded image of the object">` : TYPE_ICON[cur.type] || '📦'}
-      <label>⤒ Upload image<input type="file" accept="image/*" id="img" hidden></label></div>
+  return `<div><div class="card obj"><div class="img">${cur.image ? `<img src="${cur.image}" alt="Uploaded image of the object">` : `<span class="ic-l">${ic(TYPE_ICON[cur.type] || 'package')}</span>`}
+      <label>${ic('upload')} Upload image<input type="file" accept="image/*" id="img" hidden></label></div>
     <div class="body">
-      <div class="small muted">${TYPE_ICON[cur.type] || ''} ${esc(cur.typeLabel || cur.type)}</div>
-      <input class="t" data-f="title" value="${esc(cur.title)}" aria-label="Title">
+      <div class="small muted">${ic(TYPE_ICON[cur.type] || 'package')} ${esc(cur.typeLabel || cur.type)}</div>
+      <textarea class="t" data-f="title" rows="1" aria-label="Title">${esc(cur.title)}</textarea>
       <div class="desc">${esc(cur.description)}</div>
       <div class="k">Publication / creation year</div><input data-f="year" type="number" value="${esc(cur.year)}">
-      <div class="k">Source institution</div><input data-f="institution" value="${esc(cur.institution)}">
+      <div class="k">Source institution</div><textarea data-f="institution" rows="1">${esc(cur.institution)}</textarea>
       <div class="k">Object identifier</div><input data-f="identifier" class="mono" value="${esc(cur.identifier)}">
       <div class="k">Object type</div><select data-f="type">${Object.keys(TYPE_ICON).map(t => `<option ${t === cur.type ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <div class="k">Current rights statement</div><select data-f="existingStatement"><option value="">— none —</option>${Object.keys(STATEMENTS).map(s => `<option ${s === cur.existingStatement ? 'selected' : ''}>${s}</option>`).join('')}</select>
       <div class="k">Assessment scope</div><b>Work and digital representation</b>
     </div></div>
-    <div class="note">🛡 <span>This record documents the assessment and its grounds. It does not grant permission to use the object. The image is auxiliary input only — legal status comes from facts, not pixels.</span></div>`;
+    <div class="note">${ic('shield-check')} <span>This record documents the assessment and its grounds. It does not grant permission to use the object. The image is auxiliary input only — legal status comes from facts, not pixels.</span></div></div>`;
 }
 
 const STATUS_CHIP = r => { const s = STATUS[r.status]; return chip(s.tone, s.label.split(' —')[0]); };
@@ -207,7 +211,7 @@ document.addEventListener('click', async e => {
     const A = assess(cur, asOf);
     await navigator.clipboard.writeText(`${cur.id} — ${cur.title}\nJurisdiction: ${cur.jurisdiction}, as of ${asOf}\nStatus: ${STATUS[A.status].label}\nSuggested statement: ${STATEMENTS[A.statement].label}\nPurpose: ${PURPOSES[cur.purpose].label} → ${A.purpose.text}\n` +
       A.comps.map(c => `- ${c.label}: ${STATUS[c.result.status].label}${c.result.pdFrom ? ` (PD from 1 Jan ${c.result.pdFrom})` : ''}`).join('\n') + `\nRules ${RULES_VERSION}. Decision support, not legal advice.`);
-    t.textContent = '✓ Copied'; return;
+    t.textContent = 'Copied'; return;
   }
   else return;
   render();

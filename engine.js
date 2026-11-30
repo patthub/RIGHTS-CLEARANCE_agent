@@ -30,13 +30,13 @@ export const JURISDICTIONS = {
 };
 
 export const PURPOSES = {
-  preservation: { label: 'Digitisation for preservation', icon: '🗄' },
-  online: { label: 'Open online publication', icon: '🌐' },
-  exhibition: { label: 'Exhibition & catalogue', icon: '🖼' },
-  education: { label: 'Education (digital teaching)', icon: '🎓' },
-  tdm: { label: 'Research / text & data mining', icon: '🔬' },
-  ai: { label: 'Commercial AI training', icon: '✨' },
-  commercial: { label: 'Commercial creative reuse', icon: '🛍' },
+  preservation: { label: 'Digitisation for preservation', icon: 'archive' },
+  online: { label: 'Open online publication', icon: 'globe' },
+  exhibition: { label: 'Exhibition & catalogue', icon: 'frame' },
+  education: { label: 'Education (digital teaching)', icon: 'graduation-cap' },
+  tdm: { label: 'Research / text & data mining', icon: 'microscope' },
+  ai: { label: 'Commercial AI training', icon: 'sparkles' },
+  commercial: { label: 'Commercial creative reuse', icon: 'shopping-bag' },
 };
 
 // ---------- probabilistic estimate of an unknown death year (research proposal, illustrative) ----------
