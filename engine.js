@@ -231,7 +231,7 @@ function nextActions(obj, status, comps, mismatch) {
 function residualIssues(obj, comps) {
   const J = JURISDICTIONS[obj.jurisdiction];
   const r = [{ title: 'Moral rights', text: J.moral }];
-  if (comps.some(c => c.kind === 'photo') || obj.type === 'photo') r.push({ title: 'People shown', text: J.image });
+  if (comps.some(c => c.kind === 'photo' && !c.reproductionOfPD) || obj.type === 'photo') r.push({ title: 'People shown', text: J.image });
   if (comps.some(c => c.reproductionOfPD)) r.push({ title: 'Reproductions', text: 'Art. 14 DSM: no copyright in a faithful reproduction. Contract terms may still apply.' });
   r.push({ title: 'Contracts', text: 'Donor or deposit agreements can restrict use regardless of copyright.' });
   return r;
